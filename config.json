@@ -1,0 +1,26 @@
+{
+  "run_days": 14,
+  "wake_interval_min": 180,
+  "wake_timeout_min": 120,
+  "lead_model": "claude-opus-5-5",
+  "token_cap_usd": 1000,
+  "daily_token_cap_usd": 75,
+  "per_wake_cap_usd": 12,
+  "initial_credits_usd": 0,
+  "credit_alert_pcts": [
+    50,
+    75,
+    90
+  ],
+  "gpu_usd_per_hour": 0.0,
+  "total_cap_usd": 2500,
+  "stop_pod_at_end": true,
+  "dashboard_port": 8080,
+  "sync_interval_min": 10,
+  "disk_quota_gb": null,
+  "disk_warn_frac": 0.8,
+  "disk_crit_frac": 0.92,
+  "initial_gpu_credits_usd": 0,
+  "require_isolation": true,
+  "volume_dir": "/workspace/chess-zero-data"
+}

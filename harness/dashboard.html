@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Chess Zero Run</title>
+<style>
+:root{
+  --page:#f9f9f9;--surface:#ffffff;--ink:#191919;--ink2:#666666;--grid:#e7e7e7;--axis:#c2c2c2;
+  --series:#257de0;--track:#efefef;--good:#0aac23;--warning:#fbb315;--critical:#dc3c3d;--border:#e7e7e7;
+}
+@media (prefers-color-scheme: dark){:root{
+  --page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;
+  --series:#338ced;--track:#303030;--border:#303030;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:20px 16px 48px}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;margin-bottom:16px}
+h1{font-size:20px;margin:0;font-weight:650}
+h2{font-size:13px;margin:0 0 10px;font-weight:600;color:var(--ink2);text-transform:uppercase;letter-spacing:.04em}
+.sub{color:var(--ink2);font-size:13px}
+.grid{display:grid;gap:12px}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:12px}
+.two{grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-bottom:12px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;min-width:0}
+.tile .v{font-size:28px;font-weight:650;line-height:1.15;font-variant-numeric:tabular-nums}
+.tile .k{color:var(--ink2);font-size:12px;margin-bottom:4px}
+.tile .d{color:var(--ink2);font-size:12px;margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:999px;border:1px solid var(--border);font-size:12px;background:var(--surface)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink2);flex:none}
+.dot.good{background:var(--good)}.dot.warning{background:var(--warning)}.dot.critical{background:var(--critical)}
+.meter{margin:10px 0 14px}
+.meter .row{display:flex;justify-content:space-between;gap:8px;font-size:13px;margin-bottom:5px}
+.meter .row span:last-child{color:var(--ink2);font-variant-numeric:tabular-nums;text-align:right}
+.bar{height:8px;background:var(--track);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--series);border-radius:4px}
+.bar i.warning{background:var(--warning)}.bar i.critical{background:var(--critical)}
+.chart{position:relative}
+.chart svg{display:block;width:100%;height:220px;overflow:visible}
+.chart text{fill:var(--ink2);font-size:11px;font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--surface);padding:5px 8px;border-radius:6px;font-size:12px;white-space:nowrap;transform:translate(-50%,-100%);display:none;z-index:2}
+.empty{color:var(--ink2);padding:60px 0;text-align:center}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:380px;overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--border)}
+th{color:var(--ink2);font-weight:500}
+.scroll{overflow-x:auto}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;margin:0}
+dt{color:var(--ink2)}dd{margin:0;word-break:break-word}
+form{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:6px}
+input,select{font:inherit;padding:5px 8px;border:1px solid var(--axis);border-radius:6px;background:var(--surface);color:var(--ink)}
+input{width:110px}
+button{font:inherit;padding:5px 12px;border:1px solid var(--axis);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer}
+details summary{cursor:pointer;color:var(--ink2);font-size:12px;margin-top:8px}
+.alert{padding:8px 0;border-bottom:1px solid var(--border)}
+.alert:last-child{border-bottom:0}
+.alert b{display:inline-flex;gap:6px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Chess Zero research run</h1>
+    <div class="sub" id="subtitle">Loading…</div>
+  </div>
+  <div id="pills" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+</header>
+
+<section class="grid tiles" id="tiles"></section>
+
+<section class="grid two">
+  <div class="card"><h2>Elo vs Stockfish anchors</h2><div class="chart" id="eloChart"></div>
+    <details><summary>Elo measurements table</summary><div class="scroll"><table id="eloTable"></table></div></details></div>
+  <div class="card"><h2>Self-play games (cumulative)</h2><div class="chart" id="gamesChart"></div></div>
+</section>
+
+<section class="grid two">
+  <div class="card"><h2>Budget</h2><div id="meters"></div>
+    <form id="topup"><label for="usd">Record a top-up (USD)</label>
+      <select id="kind" aria-label="Which credit"><option value="tokens">Anthropic tokens</option><option value="gpu">RunPod GPU</option></select>
+      <input id="usd" type="number" min="1" step="1" placeholder="500"><button>Record</button><span class="sub" id="topupMsg"></span></form></div>
+  <div class="card"><h2>Token spend per day (USD)</h2><div class="chart" id="spendChart"></div></div>
+</section>
+
+<section class="grid two">
+  <div class="card"><h2>Integrity: no outside data</h2><div id="integrity"></div></div>
+  <div class="card"><h2>Elo measurement (run by the harness)</h2><dl id="measure"></dl></div>
+</section>
+
+<section class="grid two">
+  <div class="card"><h2>Machine</h2><div id="machine"></div></div>
+  <div class="card"><h2>Saving</h2><dl id="saving"></dl></div>
+</section>
+
+<section class="grid two">
+  <div class="card"><h2>What the agent is doing</h2><dl id="status"></dl></div>
+  <div class="card"><h2>Alerts</h2><div id="alerts"></div></div>
+</section>
+
+<section class="grid two">
+  <div class="card"><h2>Research journal (latest)</h2><pre id="journal"></pre></div>
+  <div class="card"><h2>Recent agent wakes</h2><div class="scroll"><table id="wakes"></table></div></div>
+</section>
+</main>
+
+<script>
+const KEY = new URLSearchParams(location.search).get('key') || '';
+const NS = 'http://www.w3.org/2000/svg';
+const $ = id => document.getElementById(id);
+const el = (tag, attrs, text) => { const e = document.createElement(tag); for (const k in attrs||{}) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
+const sv = (tag, attrs) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+const usd = v => v == null ? '–' : '$' + Number(v).toLocaleString('en-US', {minimumFractionDigits: v >= 100 ? 0 : 2, maximumFractionDigits: v >= 100 ? 0 : 2});
+const num = v => v == null ? '–' : Number(v).toLocaleString('en-US');
+const compact = v => v == null ? '–' : Intl.NumberFormat('en-US', {notation:'compact', maximumFractionDigits:1}).format(v);
+const when = ts => ts ? new Date(ts*1000).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'}) : '–';
+const ago = (now, ts) => { if (!ts) return 'never'; const s = Math.max(0, now-ts); return s < 90 ? Math.round(s)+'s ago' : s < 5400 ? Math.round(s/60)+' min ago' : (s/3600).toFixed(1)+' h ago'; };
+const until = (now, ts) => { if (!ts) return '–'; const s = ts-now; return s <= 0 ? 'now' : s < 5400 ? 'in '+Math.round(s/60)+' min' : 'in '+(s/3600).toFixed(1)+' h'; };
+
+function niceTicks(lo, hi, n) {
+  if (hi <= lo) hi = lo + 1;
+  const raw = (hi-lo)/n, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1,2,2.5,5,10].map(m => m*mag).find(s => s >= raw);
+  const t = []; for (let v = Math.ceil(lo/step)*step; v <= hi + step*1e-6; v += step) t.push(+v.toFixed(6));
+  return t;
+}
+
+// Single-series charts: the card title names the series, so there is no legend.
+function chart(host, pts, o) {
+  host.replaceChildren();
+  if (!pts.length) { host.append(el('div', {class:'empty'}, o.empty)); return; }
+  const W = host.clientWidth || 500, H = 220, m = {l:46, r:14, t:10, b:26};
+  const svg = sv('svg', {viewBox:`0 0 ${W} ${H}`, role:'img', 'aria-label':o.label});
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  let y0 = o.zero ? 0 : Math.min(...pts.map(p => p.y - (p.err||0))), y1 = Math.max(...pts.map(p => p.y + (p.err||0)));
+  const yt = niceTicks(y0, y1, 4); y0 = Math.min(y0, yt[0]); y1 = Math.max(y1, yt[yt.length-1]);
+  if (y1 === y0) y1 = y0 + 1;
+  const bars = o.type === 'bar', bw = bars ? Math.min(36, (W-m.l-m.r)/pts.length - 2) : 0;
+  let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x1 === x0) { x0 -= .5; x1 += .5; }
+  const pad = bars ? bw/2 + 4 : 6;
+  const X = v => m.l + pad + (v-x0)/(x1-x0) * (W-m.l-m.r-2*pad), Y = v => H-m.b - (v-y0)/(y1-y0) * (H-m.t-m.b);
+  for (const t of yt) {
+    svg.append(sv('line', {x1:m.l, x2:W-m.r, y1:Y(t), y2:Y(t), stroke:'var(--grid)', 'stroke-width':1}));
+    const tx = sv('text', {x:m.l-8, y:Y(t)+4, 'text-anchor':'end'}); tx.textContent = o.fy(t); svg.append(tx);
+  }
+  svg.append(sv('line', {x1:m.l, x2:W-m.r, y1:H-m.b, y2:H-m.b, stroke:'var(--axis)', 'stroke-width':1}));
+  const xl = o.xticks ? o.xticks(x0, x1) : [x0, x1];
+  let lastEnd = -1e9;
+  for (const v of xl) {
+    const tx = sv('text', {x:X(v), y:H-8, 'text-anchor':'middle'}); tx.textContent = o.fx(v);
+    if (X(v) - 24 > lastEnd) { svg.append(tx); lastEnd = X(v) + 24; }
+  }
+  if (bars) {
+    for (const p of pts) {
+      const h = Math.max(1, Y(y0)-Y(p.y)), r = Math.min(4, h, bw/2), x = X(p.x)-bw/2, y = Y(p.y);
+      svg.append(sv('path', {fill:'var(--series)', d:`M${x},${y+h}V${y+r}Q${x},${y} ${x+r},${y}H${x+bw-r}Q${x+bw},${y} ${x+bw},${y+r}V${y+h}Z`}));
+    }
+  } else {
+    for (const p of pts) if (p.err) svg.append(sv('line', {x1:X(p.x), x2:X(p.x), y1:Y(p.y-p.err), y2:Y(p.y+p.err), stroke:'var(--series)', 'stroke-width':1, opacity:.45}));
+    svg.append(sv('polyline', {fill:'none', stroke:'var(--series)', 'stroke-width':2, 'stroke-linejoin':'round', 'stroke-linecap':'round', points:pts.map(p => X(p.x)+','+Y(p.y)).join(' ')}));
+    if (pts.length <= 40) for (const p of pts) svg.append(sv('circle', {cx:X(p.x), cy:Y(p.y), r:3, fill:'var(--series)', stroke:'var(--surface)', 'stroke-width':1.5}));
+    const last = pts[pts.length-1], lt = sv('text', {x:Math.min(X(last.x), W-m.r)-8, y:Y(last.y)-10, 'text-anchor':'end', style:'fill:var(--ink);font-weight:600;font-size:12px'});
+    lt.textContent = o.fy(last.y); svg.append(lt);
+  }
+  const cross = sv('line', {y1:m.t, y2:H-m.b, stroke:'var(--axis)', 'stroke-width':1, visibility:'hidden'});
+  const mark = sv('circle', {r:5, fill:'var(--series)', stroke:'var(--surface)', 'stroke-width':2, visibility:'hidden'});
+  const tip = el('div', {class:'tip'});
+  svg.append(cross, mark); host.append(svg, tip);
+  svg.addEventListener('pointermove', ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX-r.left) * W / r.width;
+    let best = pts[0]; for (const p of pts) if (Math.abs(X(p.x)-px) < Math.abs(X(best.x)-px)) best = p;
+    cross.setAttribute('x1', X(best.x)); cross.setAttribute('x2', X(best.x)); cross.setAttribute('visibility', 'visible');
+    if (!bars) { mark.setAttribute('cx', X(best.x)); mark.setAttribute('cy', Y(best.y)); mark.setAttribute('visibility', 'visible'); }
+    tip.textContent = o.tip(best); tip.style.display = 'block';
+    tip.style.left = Math.min(Math.max(X(best.x) * r.width / W, 70), r.width-70) + 'px'; tip.style.top = (Y(best.y) * r.height / H - 10) + 'px';
+  });
+  svg.addEventListener('pointerleave', () => { cross.setAttribute('visibility','hidden'); mark.setAttribute('visibility','hidden'); tip.style.display = 'none'; });
+}
+
+function tile(k, v, d) { const c = el('div', {class:'card tile'}); c.append(el('div', {class:'k'}, k), el('div', {class:'v'}, v), el('div', {class:'d'}, d || '')); return c; }
+function pill(text, state) { const p = el('span', {class:'pill'}); p.append(el('span', {class:'dot ' + (state||'')}), document.createTextNode(text)); return p; }
+function meter(label, used, cap, detail, plain) {
+  const f = cap > 0 ? Math.min(1, Math.max(0, used/cap)) : 0, w = el('div', {class:'meter'}), row = el('div', {class:'row'});
+  row.append(el('span', {}, label), el('span', {}, detail));
+  const bar = el('div', {class:'bar', role:'progressbar', 'aria-valuemin':0, 'aria-valuemax':100, 'aria-valuenow':Math.round(f*100), 'aria-label':label});
+  const fill = el('i', {class: plain ? '' : f >= .9 ? 'critical' : f >= .75 ? 'warning' : ''}); fill.style.width = (f*100).toFixed(1) + '%';
+  bar.append(fill); w.append(row, bar); return w;
+}
+function table(host, head, rows) {
+  host.replaceChildren(); const tr = el('tr'); head.forEach(h => tr.append(el('th', {}, h))); host.append(tr);
+  if (!rows.length) { const r = el('tr'); r.append(el('td', {colspan: head.length}, 'Nothing yet')); host.append(r); }
+  for (const r of rows) { const t = el('tr'); r.forEach(c => t.append(el('td', {}, c))); host.append(t); }
+}
+
+const SUP = {agent_working:['Agent working','good'], sleeping:['Agent sleeping','good'], daily_cap:['Daily token cap hit','warning'],
+  token_cap:['Token cap reached','critical'], blocked_no_isolation:['Blocked: isolation not active','critical'], out_of_credit:['Out of token credit','critical'], final_wake:['Final packaging','good'], finished:['Run finished','']};
+
+function render(s) {
+  const now = s.now, b = s.budget, run = s.run, day = x => (x - run.started) / 86400;
+  const elapsed = run.started ? (now - run.started) / 86400 : 0, left = run.deadline ? Math.max(0, (run.deadline - now) / 86400) : null;
+  $('subtitle').textContent = run.started ? `Day ${elapsed.toFixed(1)} of ${run.days} · started ${when(run.started)} · lead model ${s.model} · updated ${when(now)}` : 'Not started yet: the supervisor has not run.';
+
+  const sup = s.supervisor || {}, stale = sup.ts && now - sup.ts > 300, st = SUP[sup.status] || ['Supervisor: ' + (sup.status || 'not running'), 'warning'];
+  const pills = [stale ? pill('Supervisor silent ' + ago(now, sup.ts), 'critical') : pill(st[0] + (sup.status === 'sleeping' ? ', next wake ' + until(now, sup.next_wake_at) : ''), st[1])];
+  pills.push(s.train.alive ? pill('Training running', 'good') : pill(s.train.has_script ? 'Training stopped' : 'Training not set up yet', run.finished || !s.train.has_script ? '' : 'critical'));
+  if (s.sync.ts) pills.push(pill(s.sync.ok ? 'Saved off-box ' + ago(now, s.sync.ts) : 'Off-box save failing', s.sync.ok ? 'good' : 'critical'));
+  const R = s.resources || {}, G = R.gpus || [], gbs = b => (b/1e9).toFixed(b < 1e10 ? 1 : 0) + ' GB';
+  if (G.length) { const u = G.reduce((a, g) => a + g.util, 0) / G.length; pills.push(pill(`${G.length} GPU${G.length > 1 ? 's' : ''} at ${Math.round(u)}%`, u > 50 ? 'good' : 'warning')); }
+  const mach = [];
+  if (R.disk_total) mach.push(meter('Disk', R.disk_used || 0, R.disk_total, `${gbs(R.disk_used || 0)} of ${gbs(R.disk_total)}`));
+  if (R.mem_total) mach.push(meter('Memory (RAM)', R.mem_used || 0, R.mem_total, `${gbs(R.mem_used || 0)} of ${gbs(R.mem_total)}`));
+  if (R.cpus) mach.push(meter('CPU load', R.load1 || 0, R.cpus, `${(R.load1 || 0).toFixed(1)} of ${R.cpus} cores`, true));
+  G.forEach((g, i) => { mach.push(meter(`GPU ${i} · ${g.name} · compute`, g.util, 100, `${Math.round(g.util)}% · ${Math.round(g.temp)} °C`, true));
+    mach.push(meter(`GPU ${i} memory`, g.mem_used, g.mem_total, `${(g.mem_used/1024).toFixed(1)} of ${(g.mem_total/1024).toFixed(0)} GB`)); });
+  if (!mach.length) mach.push(el('div', {class:'sub'}, 'No resource sample yet.'));
+  $('machine').replaceChildren(...mach);
+  const I = s.integrity || {}, V = s.violations || {}, ig = $('integrity'); ig.replaceChildren();
+  const check = (ok, yes, no) => { const d = el('div', {class:'alert'}), b3 = el('b');
+    b3.append(el('span', {class:'dot ' + (ok ? 'good' : 'critical')}), document.createTextNode(ok ? yes : no)); d.append(b3); ig.append(d); };
+  if (!I.ts) ig.append(el('div', {class:'sub'}, 'No integrity check yet.'));
+  else {
+    check(I.separate_user, 'Agents run as a restricted user', 'NOT ENFORCED: agents are not confined to a restricted user');
+    check(I.harness_read_only, 'Agents cannot change the harness, budgets or rules', 'NOT ENFORCED: harness files are writable by agents');
+    check(I.stockfish_locked, 'Agents cannot run Stockfish', 'NOT ENFORCED: agents can run Stockfish');
+    check(I.training_no_network, 'Training and the tested engine have no network at all', 'Training network is monitored, not cut off');
+    check(I.web_tools_blocked, 'Web search, web fetch and downloads are blocked for agents', 'NOT ENFORCED: web tools are not blocked');
+    check(V.network === 0, 'No outside connections by agent processes', V.network + ' outside connection(s) by agent processes: see audit/network.jsonl');
+    check(V.scan_hits === 0, 'No forbidden files or references in agent code', V.scan_hits + ' finding(s) in the code scan: see audit/scan.json');
+    ig.append(el('div', {class:'sub'}, `${num(V.tool_calls)} agent tool calls recorded · ${num(V.blocked_calls)} blocked attempts`));
+  }
+  const M = s.measure || {}, ms = $('measure'); ms.replaceChildren();
+  const mrow = (k, v) => ms.append(el('dt', {}, k), el('dd', {}, v));
+  if (!M.status) mrow('Status', 'No measurement requested yet');
+  else { mrow('Status', M.status + (M.status === 'done' ? (M.valid ? ' · valid' : ' · not valid') : ''));
+    if (M.elo != null) mrow('Elo', M.elo + (M.elo_err ? ' ± ' + M.elo_err : '') + (M.bound ? ' (' + M.bound + ' the measurable range)' : ''));
+    if (M.games != null) mrow('Games', String(M.games));
+    if (M.engine_failures) mrow('Engine failures', String(M.engine_failures));
+    if (M.note) mrow('Conditions', M.note);
+    if (M.error) mrow('Error', M.error);
+    if (M.ts) mrow('When', when(M.ts)); }
+  mrow('Who measures', 'Only the harness can run Stockfish and write the Elo curve; agents can only request a measurement.');
+
+  const sv2 = $('saving'); sv2.replaceChildren();
+  const row = (k, v) => sv2.append(el('dt', {}, k), el('dd', {}, v));
+  row('Last push to GitHub', s.sync.ts ? (s.sync.ok ? ago(now, s.sync.ts) : 'FAILED ' + ago(now, s.sync.ts) + (s.sync.detail ? ': ' + s.sync.detail : '')) : 'not yet');
+  row('Pushed to GitHub', 'code, journal, metrics, best weights (hourly and after every agent wake)');
+  row('Kept on the pod volume', 'all checkpoints, self-play data and logs (survives pod restarts)');
+  row('Resources sampled', R.ts ? ago(now, R.ts) : 'not yet');
+  $('pills').replaceChildren(...pills);
+
+  const best = s.elo.length ? s.elo.reduce((a, c) => c.elo > a.elo ? c : a) : null, lastE = s.elo[s.elo.length-1];
+  $('tiles').replaceChildren(
+    tile('Best Elo', best ? num(Math.round(best.elo)) : '–', lastE ? `latest ${Math.round(lastE.elo)}${lastE.err ? ' ± ' + Math.round(lastE.err) : ''}` : 'no measurement yet'),
+    tile('Self-play games', compact(s.latest.games), s.latest.nps ? compact(s.latest.nps) + ' evals/s' : (s.latest.net ? 'net ' + s.latest.net : '')),
+    tile('Time left', left == null ? '–' : left.toFixed(1) + ' d', run.deadline ? 'ends ' + when(run.deadline) : ''),
+    tile('GPU credit left', usd(b.gpu_credits_balance), b.gpu_runway_days != null ? `about ${b.gpu_runway_days} days of GPU time` : ''),
+    tile('Token credit left', usd(b.credits_balance), b.credit_runway_days != null ? `about ${b.credit_runway_days} days at ${usd(b.burn_per_day)}/day` : 'estimate, this run only'),
+    tile('Total spent', usd(b.total_spent), `of ${usd(b.total_cap)} cap`));
+
+  $('meters').replaceChildren(
+    meter('Prepaid token credit used', b.tokens_spent, b.credits_loaded, `${usd(b.tokens_spent)} of ${usd(b.credits_loaded)} loaded`),
+    meter('RunPod GPU credit used (estimate)', b.gpu_spent, b.gpu_credits_loaded, `${usd(b.gpu_spent)} of ${usd(b.gpu_credits_loaded)} loaded · ${b.gpu_runway_days ?? '–'} days left`),
+    meter('Token cap for the run', b.tokens_spent, b.token_cap, `${usd(b.tokens_spent)} of ${usd(b.token_cap)}`),
+    meter('Tokens today', b.today, b.daily_cap, `${usd(b.today)} of ${usd(b.daily_cap)}`),
+    meter('Total budget (GPU + tokens)', b.total_spent, b.total_cap, `GPU ${usd(b.gpu_spent)} (${num(b.gpu_hours)} h) + tokens ${usd(b.tokens_spent)}`));
+
+  const dayTicks = (a, z) => { const t = []; const step = Math.max(1, Math.ceil((z-a)/7)); for (let v = Math.ceil(a); v <= z; v += step) t.push(v); return t.length ? t : [a, z]; };
+  chart($('eloChart'), s.elo.map(e => ({x: day(e.t), y: e.elo, err: e.err, t: e.t, note: e.note})),
+    {label:'Elo over time', empty:'No Elo measurement yet', fy: v => Math.round(v), fx: v => 'day ' + (+v.toFixed(1)), xticks: dayTicks,
+     tip: p => `${Math.round(p.y)}${p.err ? ' ± ' + Math.round(p.err) : ''} Elo · ${when(p.t)}`});
+  chart($('gamesChart'), s.games.map(g => ({x: day(g.t), y: g.games, t: g.t})),
+    {label:'Self-play games over time', empty:'No self-play yet', zero:true, fy: compact, fx: v => 'day ' + (+v.toFixed(1)), xticks: dayTicks,
+     tip: p => `${num(p.y)} games · ${when(p.t)}`});
+  chart($('spendChart'), b.daily.map((d, i) => ({x: i, y: d.usd, day: d.day})),
+    {type:'bar', label:'Token spend per day', empty:'No token spend yet', zero:true, fy: v => '$' + v, fx: v => (b.daily[Math.round(v)] || {day:''}).day.slice(5),
+     xticks: () => b.daily.map((_, i) => i), tip: p => `${p.day}: ${usd(p.y)}`});
+  table($('eloTable'), ['When', 'Elo', '±', 'Note'], s.elo.slice(-20).reverse().map(e => [when(e.t), Math.round(e.elo), e.err ? Math.round(e.err) : '–', e.note]));
+
+  const dl = $('status'); dl.replaceChildren();
+  const entries = Object.entries(s.status || {});
+  if (!entries.length) dl.append(el('dt', {}, 'Status'), el('dd', {}, 'The agent has not written a status yet.'));
+  for (const [k, v] of entries) dl.append(el('dt', {}, k.replace(/_/g, ' ')), el('dd', {}, typeof v === 'object' ? JSON.stringify(v) : String(v)));
+  dl.append(el('dt', {}, 'training restarts'), el('dd', {}, String(s.train.restarts)), el('dt', {}, 'agent wakes'), el('dd', {}, String(s.wake_count)));
+
+  const al = $('alerts'); al.replaceChildren();
+  if (!s.alerts.length) al.append(el('div', {class:'sub'}, 'No alerts.'));
+  for (const a of s.alerts) {
+    const d = el('div', {class:'alert'}), b2 = el('b');
+    b2.append(el('span', {class:'dot ' + ({warn:'warning', critical:'critical'}[a.level] || 'good')}), document.createTextNode(a.title));
+    d.append(b2, el('div', {}, a.body), el('div', {class:'sub'}, when(a.ts) + ((a.delivered || []).length ? ' · sent via ' + a.delivered.join(', ') : ' · not delivered: no alert channel configured')));
+    al.append(d);
+  }
+  $('journal').textContent = s.journal || 'The journal is empty.';
+  table($('wakes'), ['Started', 'Kind', 'Cost', 'Minutes', 'Turns', 'Result'], s.wakes.map(w =>
+    [when(w.ts), w.kind, usd(w.cost_usd), w.duration_s != null ? (w.duration_s/60).toFixed(1) : '–', w.turns ?? '–', w.credit_exhausted ? 'out of credit' : w.ok ? 'ok' : 'error']));
+}
+
+let lastState = null;
+async function load() {
+  try {
+    const r = await fetch('api/state?key=' + encodeURIComponent(KEY), {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status === 403 ? 'Wrong or missing key: open this page with ?key=<DASH_KEY>.' : 'Server error ' + r.status);
+    lastState = await r.json(); render(lastState);
+  } catch (e) { $('subtitle').textContent = 'Cannot load data: ' + e.message; }
+}
+$('topup').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const v = $('usd').value;
+  const r = await fetch(`api/topup?key=${encodeURIComponent(KEY)}&kind=${$('kind').value}&usd=${encodeURIComponent(v)}`, {method:'POST'});
+  $('topupMsg').textContent = r.ok ? 'Recorded.' : 'Not recorded: enter an amount in USD.';
+  if (r.ok) { $('usd').value = ''; load(); }
+});
+addEventListener('resize', () => lastState && render(lastState));
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

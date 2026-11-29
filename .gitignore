@@ -1,0 +1,11 @@
+.env
+data/
+checkpoints/
+logs/
+__pycache__/
+*.pyc
+state/*.pid
+state/test/
+audit/wakes/
+.agent-home/
+.chess-zero-launch.json

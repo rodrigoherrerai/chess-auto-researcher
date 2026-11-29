@@ -1,0 +1,11 @@
+# NNUE (nnue768) training
+- Train: `python3 train/train.py --data data/selfplay --out-dir checkpoints/nnue-001 --steps 20000 [--init prev/last.pt] [--lambda 1.0] [--hidden 256] [--max-positions 50000000]`
+- Data: dir or glob of 72-byte records (see nnue_model.py); newest files first, up to --max-positions, all loaded onto the GPU.
+- Outputs in --out-dir: train.log (step, train/val loss, pos/s), last.pt (every --ckpt-minutes=10 and at end), final.pt, net.bin; last stdout line is JSON with val_loss.
+- LR: Adam, cosine decay from --lr to --lr*--lr-min-frac over --steps. Target t = lambda*R + (1-lambda)*sigmoid(score/400); mate scores use R.
+- Export a checkpoint manually: `python3 train/export.py ckpt.pt net.bin` (layout documented in export.py / engine/nnue.cpp).
+- Engine: `engine/nnue.cpp` implements engine/nnue.h; accumulator API for incremental updates in engine/nnue_internal.h.
+- Tests: `python3 train/test_nnue.py` (C++ vs PyTorch eval <= 1 cp on 4000 random boards, colour-flip symmetry, synthetic training, resume).
+- Bench C++: `g++ -O3 -march=native -I engine train/nnue_check.cpp engine/nnue.cpp -o /tmp/nnue_check && /tmp/nnue_check net.bin pos.bin 200000`.
+- Measured: training 3.5M pos/s (H=256, batch 16384, one 4090); C++ full refresh ~220k evals/s (H=256), ~600k (H=64), one core.
+- --init requires the same --hidden; optimizer state is not restored (fresh Adam, new LR schedule).
